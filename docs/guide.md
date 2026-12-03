@@ -27,6 +27,59 @@ Here are the options you can use:
 **Protip:** `-r html` will give you a interactive profile report as HTML - you
 can really explore this way!
 
+## Read the console report
+
+The default text report shows calls as a tree. Each frame row starts
+with the sampled wall-clock time in seconds attributed to that frame
+and its children. Child calls are indented beneath their caller. A row
+named `<module>` represents code running at the top level of a module,
+such as the script being profiled.
+
+This example shows a call tree with one second of sampled time at its root.
+
+```text
+1.000 <module>  demo.py:1
+|- 0.650 collect  demo.py:4
+|  `- 0.650 dispatch  toolkit\loader.py:3
+|        [4 frames hidden]  toolkit
+|           0.590 decode  toolkit\loader.py:8
+|           `- 0.400 on_ready  demo.py:9
+|- 0.300 display  demo.py:12
+`- 0.050 flush  demo.py:14
+```
+
+When color is enabled, a blue background marks the names of frames that
+Pyinstrument classifies as application code. The time color is based on
+the frame's share of the root frame's time (the first row in the tree).
+It uses fixed thresholds and computes the share before rounding the number
+for display.
+
+| Share of root time | Time color |
+| --- | --- |
+| More than 60% | Red |
+| More than 20%, up to 60% | Yellow |
+| More than 5%, up to 20% | Green |
+| 5% or less | Faint bright green |
+
+With color on, `collect`'s time of `0.650` would be red (65% of
+`1.000`), and `display`'s time of `0.300` would be yellow (30%).
+
+Use `-p time=percent_of_total` to display the shares as percentages.
+Use `--no-color` to turn off color.
+
+In this example, `[4 frames hidden]` summarizes four frames in
+`toolkit`. By default, Pyinstrument groups consecutive non-application
+frames, typically from the standard library or an installed package.
+The report keeps the group's entry frame, frames that call outside the
+group, and frames whose self time exceeds 20% of the root frame's time.
+Self time excludes child calls. If fewer than two frames in a group
+would be hidden, the report shows the whole group. Visible frame times
+still include time in their hidden children.
+
+Use `--show` with a glob or `--show-regex` with a regular expression to
+keep matching source paths out of these groups. A show pattern takes
+precedence over a hide pattern. Use `--show-all` to turn off grouping.
+
 ## Profile a Python CLI command
 
 For profiling an installed Python script via the
