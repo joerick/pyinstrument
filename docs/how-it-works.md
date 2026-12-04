@@ -117,6 +117,9 @@ of the `await`.
 
 Async contexts are inherited, so tasks started when a profiler is active are
 also profiled.
+In asyncio, a directly awaited coroutine can appear beneath its caller in the
+profile. A coroutine scheduled with `asyncio.create_task()` can appear beneath
+the event loop even when another coroutine created the task.
 
 <div class="spacer" style="height: 1em"></div>
 
