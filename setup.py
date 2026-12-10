@@ -35,6 +35,7 @@ setup(
             "trio",
             "cffi >= 1.17.0",
             "greenlet>=3",
+            "gevent; python_version >= '3.10'",
             # pinned to an older version due to an incompatibility with flaky
             "pytest-asyncio==0.23.8",
             "ipython",
