@@ -156,7 +156,12 @@ def test_recursive_cumtime(tmp_path):
         fid.write(pstats_data.encode(encoding="utf-8", errors="surrogateescape"))
     stats: Any = Stats(str(fname))
 
-    _, _, tottime, cumtime, _ = stats.stats[("/app/main.py", 1, "walk")]
+    walk_key = ("/app/main.py", 1, "walk")
+    _, _, tottime, cumtime, callers = stats.stats[walk_key]
     assert tottime == pytest.approx(1.0)
     # the profile is one second long, the recursion must not count it three times
     assert cumtime == pytest.approx(1.0)
+    # The first walk -> walk edge counts, but not the one nested inside it.
+    _, _, edge_tottime, edge_cumtime = callers[walk_key]
+    assert edge_tottime == pytest.approx(1.0)
+    assert edge_cumtime == pytest.approx(1.0)
