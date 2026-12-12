@@ -32,13 +32,19 @@ class PstatsRenderer(FrameRenderer):
         return (frame.file_path or "", frame.line_no or 0, frame.function)
 
     def render_frame(
-        self, frame: Frame | None, stats: StatsDict, keys_on_stack: set[FrameKey] | None = None
+        self,
+        frame: Frame | None,
+        stats: StatsDict,
+        keys_on_stack: set[FrameKey] | None = None,
+        edges_on_stack: set[tuple[FrameKey, FrameKey]] | None = None,
     ) -> None:
         if frame is None:
             return
 
         if keys_on_stack is None:
             keys_on_stack = set()
+        if edges_on_stack is None:
+            edges_on_stack = set()
 
         key = self.frame_key(frame)
         # like cProfile, a recursive call's time is already in the outer call's cumtime
@@ -61,6 +67,7 @@ class PstatsRenderer(FrameRenderer):
         if not is_recursive:
             cumulative_time += frame.time
 
+        added_edge = None
         if frame.parent:
             parent_key = self.frame_key(frame.parent)
             if parent_key not in callers:
@@ -72,7 +79,13 @@ class PstatsRenderer(FrameRenderer):
                 p_call_time, p_number_calls, p_total_time, p_cumulative_time = callers[parent_key]
 
             p_total_time += frame.total_self_time
-            p_cumulative_time += frame.time
+            # cProfile tracks recursion separately for each caller/callee pair.
+            # In a -> a -> a, the first a -> a still contributes its full time.
+            edge = (parent_key, key)
+            if edge not in edges_on_stack:
+                p_cumulative_time += frame.time
+                edges_on_stack.add(edge)
+                added_edge = edge
 
             callers[parent_key] = p_call_time, p_number_calls, p_total_time, p_cumulative_time
 
@@ -82,7 +95,9 @@ class PstatsRenderer(FrameRenderer):
             keys_on_stack.add(key)
         for child in frame.children:
             if not child.is_synthetic:
-                self.render_frame(child, stats, keys_on_stack)
+                self.render_frame(child, stats, keys_on_stack, edges_on_stack)
+        if added_edge is not None:
+            edges_on_stack.remove(added_edge)
         if not is_recursive:
             keys_on_stack.remove(key)
 
