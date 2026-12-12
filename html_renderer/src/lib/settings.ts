@@ -52,6 +52,7 @@ export interface ViewOptionsTimeline {
     removePyinstrument: boolean,
     removeIrrelevant: boolean,
     removeIrrelevantThreshold: number,
+    aggregateRepeatedCalls: boolean,
 }
 export const viewOptionsTimeline = persisted<ViewOptionsTimeline>(
     'pyinstrument:viewOptionsTimeline',
@@ -61,6 +62,7 @@ export const viewOptionsTimeline = persisted<ViewOptionsTimeline>(
         removePyinstrument: true,
         removeIrrelevant: true,
         removeIrrelevantThreshold: 0.0001,
+        aggregateRepeatedCalls: false,
     },
     {syncTabs: true}
 )

@@ -5,16 +5,13 @@
   import { applyProcessors } from "../lib/model/modelUtil";
   import { viewOptionsTimeline } from "../lib/settings";
   import TimelineCanvasView from "./TimelineCanvasView";
-  import { remove_first_pyinstrument_frames_processor, remove_importlib, remove_tracebackhide, type ProcessorOptions } from "../lib/model/processors";
+  import type { ProcessorOptions } from "../lib/model/processors";
+  import { timelineProcessors } from "../lib/timelineProcessors";
   import { onDestroy } from "svelte";
 
   export let session: Session
   const config = derived([viewOptionsTimeline], ([viewOptionsTimeline]) => {
-      const processors = [
-        viewOptionsTimeline.removeImportlib ? remove_importlib : null,
-        viewOptionsTimeline.removeTracebackHide ? remove_tracebackhide : null,
-        viewOptionsTimeline.removePyinstrument ? remove_first_pyinstrument_frames_processor : null,
-      ].filter(p => p !== null)
+      const processors = timelineProcessors(viewOptionsTimeline)
       const options = {} as ProcessorOptions
       return {processors, options}
     })
