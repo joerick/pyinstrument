@@ -38,6 +38,8 @@ def object_with_import_path(import_path: str) -> Any:
 
 def truncate(string: str, max_length: int) -> str:
     if len(string) > max_length:
+        if max_length <= 3:
+            return string[: max(0, max_length)]
         return string[0 : max_length - 3] + "..."
     return string
 
