@@ -109,6 +109,8 @@ def format_float_with_sig_figs(value: float, sig_figs: int = 3, trim_zeroes=Fals
     Format a float to a string with a specific number of significant figures.
     Doesn't use scientific notation.
     """
+    if not math.isfinite(value):
+        return str(value)
     if value == 0:
         return "0"
 
