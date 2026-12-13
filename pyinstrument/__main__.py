@@ -620,8 +620,7 @@ def guess_renderer_from_outfile(outfile: str) -> str | None:
 
 def report_dir() -> str:
     report_dir = os.path.join(USER_DATA_DIR, "reports")
-    if not os.path.exists(report_dir):
-        os.makedirs(report_dir)
+    os.makedirs(report_dir, exist_ok=True)
     return report_dir
 
 

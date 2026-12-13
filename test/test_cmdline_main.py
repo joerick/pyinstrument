@@ -122,3 +122,16 @@ def test_dotted_renderer_option(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
 
     assert fake_renderer_instance is not None
     assert fake_renderer_instance.processor_options["other_option"] == 13
+
+
+def test_report_dir_handles_existing_directory_race(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    import os
+
+    from pyinstrument import __main__ as cmdline_main
+
+    reports_path = tmp_path / "reports"
+    reports_path.mkdir()
+    monkeypatch.setattr(cmdline_main, "USER_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(os.path, "exists", lambda _: False)
+
+    assert cmdline_main.report_dir() == str(reports_path)
