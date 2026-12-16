@@ -4,7 +4,7 @@ import sys
 from pytest import approx
 
 from pyinstrument import processors
-from pyinstrument.frame import SELF_TIME_FRAME_IDENTIFIER, Frame
+from pyinstrument.frame import SELF_TIME_FRAME_IDENTIFIER, Frame, FrameGroup
 from pyinstrument.frame_ops import build_frame_tree
 from test.util import calculate_frame_tree_times, dummy_session
 
@@ -282,6 +282,28 @@ def test_remove_irrelevant_nodes():
     # check the calculate metrics function was deleted
     assert len(frame.children) == 3
     assert "calculate_metrics" not in [f.function for f in frame.children]
+
+
+def test_remove_irrelevant_nodes_preserves_order_and_detaches_groups():
+    first = self_time_frame(0.4)
+    last = self_time_frame(0.57)
+    inner = self_time_frame(0.01)
+    short = Frame("short", children=[inner])
+    other = self_time_frame(0.02)
+    frame = Frame("root", children=[first, short, last, other])
+    calculate_frame_tree_times(frame)
+    group = FrameGroup(short)
+    group.add_frame(inner)
+    group.add_frame(other)
+
+    processors.remove_irrelevant_nodes(frame, options={"filter_threshold": 0.03})
+
+    assert frame.children == (first, last)
+    assert first.parent is last.parent is frame
+    assert short.parent is other.parent is None
+    assert not group.frames
+    assert frame.absorbed_time == approx(0.03)
+    frame.self_check()
 
 
 def test_remove_unnecessary_self_time_nodes():

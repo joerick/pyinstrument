@@ -13,7 +13,11 @@ import re
 from typing import Any, Callable, Dict, Union
 
 from pyinstrument.frame import SELF_TIME_FRAME_IDENTIFIER, Frame, FrameGroup
-from pyinstrument.frame_ops import combine_repeated_children, delete_frame_from_tree
+from pyinstrument.frame_ops import (
+    combine_repeated_children,
+    delete_frame_from_tree,
+    remove_frame_from_groups,
+)
 
 # pyright: strict
 
@@ -210,11 +214,15 @@ def remove_irrelevant_nodes(
 
     filter_threshold = options.get("filter_threshold", 0.01)
 
-    for child in frame.children:
-        proportion_of_total = child.time / total_time
-
-        if proportion_of_total < filter_threshold:
-            delete_frame_from_tree(child, replace_with="nothing")
+    # Removing short calls one at a time repeatedly shifts the remaining
+    # siblings, particularly on wide timelines.
+    discarded = [child for child in frame.children if child.time / total_time < filter_threshold]
+    if discarded:
+        frame.remove_children(discarded)
+        for child in discarded:
+            frame.absorbed_time += child.time
+            frame.absorbed_time += child.absorbed_time
+            remove_frame_from_groups(child, recursive=True)
 
     for child in frame.children:
         remove_irrelevant_nodes(child, options=options, total_time=total_time)
