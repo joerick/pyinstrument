@@ -78,14 +78,15 @@ If you get "No samples were recorded." because your code executed in under
 value smaller than the default 0.001 (1 millisecond) like this:
 
 ```python
-pyinstrument.profile(interval=0.0001)
-# or,
-profiler = Profiler(interval=0.0001)
-...
+import pyinstrument
+
+with pyinstrument.profile(interval=0.0001):
+    sum(i * i for i in range(10_000))
 ```
 
-Experiment with the interval value to see different depths, but keep in mind
-that smaller intervals could affect the performance overhead of profiling.
+For the lower-level API, pass the same interval to `Profiler` in the
+`start()` and `stop()` example above. Shorter intervals sample more frequently
+and can increase profiling overhead.
 
 **Protip:** To explore the profile in a web browser, use
 {meth}`profiler.open_in_browser() <pyinstrument.Profiler.open_in_browser>`. To
