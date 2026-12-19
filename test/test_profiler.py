@@ -216,7 +216,7 @@ def test_speedscope_output():
 
     assert output["$schema"] == "https://www.speedscope.app/file-format-schema.json"
     assert "pyinstrument" in output["exporter"]
-    assert output["activeProfileIndex"] is None
+    assert output["activeProfileIndex"] == 0
     assert "CPU profile" in output["name"]
 
     assert "frames" in output["shared"]
@@ -315,6 +315,22 @@ def test_speedscope_output():
         assert speedscope_event["type"] == output_event_tuple[event_index].type.value
         assert speedscope_event["frame"] == output_event_tuple[event_index].frame
         assert speedscope_event["at"] == pytest.approx(output_event_tuple[event_index].at)
+
+
+def test_speedscope_omits_missing_frame_locations():
+    session = dummy_session()
+    root = "run\x00example.py\x001"
+    child = "work\x00example.py\x002"
+    session.frame_records = [([root], 0.25), ([root, child], 0.5)]
+    session.duration = 0.75
+    session.sample_count = 2
+
+    output = json.loads(renderers.SpeedscopeRenderer().render(session))
+    assert output["shared"]["frames"] == [
+        {"name": "run", "file": "example.py", "line": 1},
+        {"name": "[self]"},
+        {"name": "work", "file": "example.py", "line": 2},
+    ]
 
 
 def test_empty_profile():

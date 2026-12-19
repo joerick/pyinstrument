@@ -73,7 +73,7 @@ class SpeedscopeFile:
     profiles: list[SpeedscopeProfile]
     shared: dict[str, list[SpeedscopeFrame]]
     schema: str = "https://www.speedscope.app/file-format-schema.json"
-    active_profile_index: None = None
+    active_profile_index: int = 0
     exporter: str = "pyinstrument"
 
 
@@ -106,9 +106,13 @@ class SpeedscopeEncoder(json.JSONEncoder):
                 "endValue": o.end_value,
                 "events": o.events,
             }
-        if isinstance(o, (SpeedscopeFrame, SpeedscopeEvent)):
-            d: SpeedscopeFrameDictType | SpeedscopeEventDictType = o.__dict__
-            return d
+        if isinstance(o, SpeedscopeFrame):
+            # Speedscope permits absent locations on synthetic frames, but not JSON null.
+            frame: SpeedscopeFrameDictType = o.__dict__
+            return {key: value for key, value in frame.items() if value is not None}
+        if isinstance(o, SpeedscopeEvent):
+            event: SpeedscopeEventDictType = o.__dict__
+            return event
         if isinstance(o, SpeedscopeEventType):
             return o.value
         return json.JSONEncoder.default(self, o)
