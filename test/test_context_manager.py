@@ -1,3 +1,6 @@
+import asyncio
+import inspect
+
 import pytest
 
 import pyinstrument
@@ -17,6 +20,23 @@ def test_profile_context_decorator(capfd):
     out, err = capfd.readouterr()
     print(err)
     assert "Function test_profile_context_decorator" in err
+    assert "1.000 my_function" in err
+
+
+def test_profile_context_decorator_async(capfd):
+    with fake_time() as clock:
+
+        @pyinstrument.profile
+        async def my_function():
+            clock.sleep(1.0)
+            return 42
+
+        assert inspect.iscoroutinefunction(my_function)
+        assert asyncio.run(my_function()) == 42
+
+    out, err = capfd.readouterr()
+    print(err)
+    assert "Function test_profile_context_decorator_async" in err
     assert "1.000 my_function" in err
 
 
