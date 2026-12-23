@@ -239,7 +239,9 @@ class ConsoleRenderer(FrameRenderer):
         if not self.show_all:
             # remove nodes that represent less than 0.1% of the total time
             id_time_pairs = [
-                pair for pair in id_time_pairs if pair[1] / self.root_frame.time > 0.001
+                pair
+                for pair in id_time_pairs
+                if self.frame_proportion_of_total_time(pair[1]) > 0.001
             ]
 
         result = ""

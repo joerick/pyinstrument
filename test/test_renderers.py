@@ -169,6 +169,34 @@ def test_console_renderer_flat_total_time():
     assert times["do_work"] == pytest.approx(1.0)
 
 
+@pytest.mark.parametrize("flat_time", ["self", "total"])
+def test_console_renderer_flat_zero_duration(flat_time):
+    # a profile with zero total time (see #302) must not divide by zero
+    # when filtering insignificant frames in flat mode
+    root = "<module>\x00/app/main.py\x001"
+    session = Session(
+        frame_records=[([root, "work\x00/app/main.py\x0010"], 0.0)],
+        start_time=0,
+        duration=0.0,
+        min_interval=0.001,
+        max_interval=0.001,
+        sample_count=1,
+        start_call_stack=[root],
+        target_description="test",
+        cpu_time=0.0,
+        sys_path=["/app"],
+        sys_prefixes=[],
+    )
+
+    output = renderers.ConsoleRenderer(flat=True, flat_time=flat_time).render(session)
+    assert "<module>" in output
+
+    output = renderers.ConsoleRenderer(
+        flat=True, flat_time=flat_time, time="percent_of_total", show_all=True
+    ).render(session)
+    assert "work" in output
+
+
 def test_html_renderer_resampling(capsys):
     # create a session with more than 100,000 samples
     frame_records = []
