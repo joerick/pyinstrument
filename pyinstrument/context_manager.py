@@ -49,13 +49,25 @@ class ProfileContext:
     ):
         if func is not None:
 
-            @functools.wraps(func)
-            def wrapper(*args, **kwargs):
+            def profile_call() -> ProfileContext:
                 target_description = self.options.get("target_description")
                 if target_description is None:
                     target_description = f"Function {func.__qualname__} at {func.__code__.co_filename}:{func.__code__.co_firstlineno}"
 
-                with self(target_description=target_description):
+                return self(target_description=target_description)
+
+            if inspect.iscoroutinefunction(func):
+
+                @functools.wraps(func)
+                async def async_wrapper(*args, **kwargs):
+                    with profile_call():
+                        return await func(*args, **kwargs)
+
+                return typing.cast(typing.Callable, async_wrapper)
+
+            @functools.wraps(func)
+            def wrapper(*args, **kwargs):
+                with profile_call():
                     return func(*args, **kwargs)
 
             return typing.cast(typing.Callable, wrapper)
