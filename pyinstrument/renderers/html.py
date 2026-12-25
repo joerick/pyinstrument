@@ -4,7 +4,6 @@ import codecs
 import json
 import sys
 import tempfile
-import urllib.parse
 import warnings
 import webbrowser
 from pathlib import Path
@@ -146,7 +145,7 @@ class HTMLRenderer(Renderer):
             with open(output_filename, "w", encoding="utf-8") as f:
                 f.write(self.render(session))
 
-        url = urllib.parse.urlunparse(("file", "", output_filename, "", "", ""))
+        url = Path(output_filename).absolute().as_uri()
         webbrowser.open(url)
         return output_filename
 
