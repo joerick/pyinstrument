@@ -198,3 +198,17 @@ def test_html_renderer_resampling(capsys):
     captured = capsys.readouterr()
     assert "Resampled to" in captured.err
     assert mock_resample.called
+
+
+@pytest.mark.parametrize("relative", [False, True])
+def test_html_open_in_browser_uses_file_uri(profiler_session, tmp_path, monkeypatch, relative):
+    report = tmp_path / "Profile #1 100% café.html"
+    if relative:
+        monkeypatch.chdir(tmp_path)
+    filename = report.name if relative else str(report)
+
+    with patch("pyinstrument.renderers.html.webbrowser.open") as opener:
+        assert renderers.HTMLRenderer().open_in_browser(profiler_session, filename) == filename
+
+    assert "<!DOCTYPE html>" in report.read_text(encoding="utf-8")
+    opener.assert_called_once_with(report.as_uri())
