@@ -143,6 +143,32 @@ def test_same_callback_twice_error():
     sampler.unsubscribe(counter.sample)
 
 
+def test_timing_thread_preference_changes_without_interval_change(monkeypatch):
+    sampler = stack_sampler.get_stack_sampler()
+    default = SampleCounter()
+    threaded = SampleCounter()
+    timers = []
+    original = stack_sampler.setstatprofile
+
+    def record_timer(*args, **kwargs):
+        if "timer_type" in kwargs:
+            timers.append(kwargs["timer_type"])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(stack_sampler, "setstatprofile", record_timer)
+    sampler.subscribe(default.sample, desired_interval=0.001, use_async_context=False)
+    sampler.subscribe(
+        threaded.sample, desired_interval=0.001, use_timing_thread=True, use_async_context=False
+    )
+    sampler.unsubscribe(threaded.sample)
+    sampler.unsubscribe(default.sample)
+
+    assert len(timers) == 3
+    assert timers[1] == "walltime_thread"
+    assert timers[2] == timers[0]
+    assert timers[0] != "walltime_thread"
+
+
 @tidy_up_profiler_state_on_fail
 def test_failed_subscription_rolls_back_state():
     sampler = stack_sampler.get_stack_sampler()

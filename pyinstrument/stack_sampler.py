@@ -63,6 +63,7 @@ class StackSampler:
     def __init__(self) -> None:
         self.subscribers = []
         self.current_sampling_interval = None
+        self._using_timing_thread = False
         self.last_profile_time = 0.0
         self.timer_func = None
         self.has_warned_about_timing_overhead = False
@@ -142,7 +143,10 @@ class StackSampler:
 
         use_timing_thread = next(iter(timing_thread_preferences), False)
 
-        if self.current_sampling_interval != min_subscribers_interval:
+        if (
+            self.current_sampling_interval != min_subscribers_interval
+            or self._using_timing_thread != use_timing_thread
+        ):
             self._start_sampling(
                 interval=min_subscribers_interval, use_timing_thread=use_timing_thread
             )
@@ -179,10 +183,12 @@ class StackSampler:
             timer_type=timer_type,
             timer_func=self.timer_func,
         )
+        self._using_timing_thread = use_timing_thread
 
     def _stop_sampling(self):
         setstatprofile(None)
         self.current_sampling_interval = None
+        self._using_timing_thread = False
         self.last_profile_time = 0.0
 
     def _sample(self, frame: types.FrameType, event: str, arg: Any):
