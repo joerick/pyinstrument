@@ -20,6 +20,10 @@ from pyinstrument.util import file_supports_color, file_supports_unicode
 # pyright: strict
 
 
+# Bound the extra storage for profiles that encounter many distinct frames.
+_MAX_FRAME_INFO_CACHE_ENTRIES = 4096
+
+
 class ActiveProfilerSession:
     frame_records: list[tuple[list[str], float]]
 
@@ -37,6 +41,29 @@ class ActiveProfilerSession:
         self.frame_records = []
         self.target_description = target_description
         self.interval = interval
+        self._frame_info_cache: dict[str, str] | None = None
+
+    def record_sample(self, call_stack: list[str], duration: float) -> None:
+        # Frame strings include all attributes and are immutable. Keep the lists
+        # independent since the sampler can pass a stack to multiple subscribers.
+        if self.frame_records and len(call_stack) <= _MAX_FRAME_INFO_CACHE_ENTRIES:
+            previous = self.frame_records[-1][0]
+            if call_stack == previous:
+                call_stack = previous.copy()
+            else:
+                cache = self._frame_info_cache
+                if cache is None:
+                    seed = previous if len(previous) <= _MAX_FRAME_INFO_CACHE_ENTRIES else ()
+                    cache = {info: info for info in seed}
+
+                call_stack = [cache.setdefault(info, info) for info in call_stack]
+                # Count distinct strings after the lookup so a nearly full cache
+                # survives repeated stacks. Re-seed from this sample on overflow.
+                self._frame_info_cache = (
+                    cache if len(cache) <= _MAX_FRAME_INFO_CACHE_ENTRIES else None
+                )
+
+        self.frame_records.append((call_stack, duration))
 
 
 AsyncMode: TypeAlias = LiteralStr["enabled", "disabled", "strict"]
@@ -271,28 +298,15 @@ class Profiler:
             and async_state.state == "out_of_context_awaited"
             and self._async_mode in ["enabled", "strict"]
         ):
-            awaiting_coroutine_stack = async_state.info
-            self._active_session.frame_records.append(
-                (
-                    awaiting_coroutine_stack + [AWAIT_FRAME_IDENTIFIER],
-                    time_since_last_sample,
-                )
-            )
+            call_stack = async_state.info + [AWAIT_FRAME_IDENTIFIER]
         elif (
             async_state
             and async_state.state == "out_of_context_unknown"
             and self._async_mode == "strict"
         ):
-            context_exit_frame = async_state.info
-            self._active_session.frame_records.append(
-                (
-                    context_exit_frame + [OUT_OF_CONTEXT_FRAME_IDENTIFIER],
-                    time_since_last_sample,
-                )
-            )
-        else:
-            # regular sync code
-            self._active_session.frame_records.append((call_stack, time_since_last_sample))
+            call_stack = async_state.info + [OUT_OF_CONTEXT_FRAME_IDENTIFIER]
+
+        self._active_session.record_sample(call_stack, time_since_last_sample)
 
     def print(
         self,

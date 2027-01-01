@@ -9,9 +9,10 @@ from typing import Generator, Optional
 import pytest
 
 from pyinstrument import Profiler, renderers
-from pyinstrument.frame import Frame
+from pyinstrument.frame import AWAIT_FRAME_IDENTIFIER, OUT_OF_CONTEXT_FRAME_IDENTIFIER, Frame
 from pyinstrument.renderers.speedscope import SpeedscopeEvent, SpeedscopeEventType, SpeedscopeFrame
 from pyinstrument.session import Session
+from pyinstrument.stack_sampler import AsyncState
 from test.fake_time_util import fake_time
 
 from .util import assert_never, busy_wait, dummy_session, flaky_in_ci
@@ -41,6 +42,116 @@ class ClassWithMethods:
 
 
 # Tests #
+
+
+def test_reuses_complete_frame_info_without_sharing_stacks():
+    profiler = Profiler()
+    frame = "run\x00file.py\x001\x01cFirst\x01l4"
+    variants = [frame, frame.replace("First", "Second"), frame[:-1] + "5", frame + "\x01h1"]
+
+    with fake_time():
+        profiler.start()
+        for info in variants:
+            profiler._sampler_saw_call_stack([info], 0.1, None)
+        profiler._sampler_saw_call_stack([frame.encode().decode()], 0.2, None)
+        session = profiler.stop()
+
+    records = session.frame_records
+    assert records == [([info], 0.1) for info in variants] + [([frame], 0.2)]
+    assert records[0][0][0] is records[-1][0][0]
+    assert records[0][0] is not records[-1][0]
+    records[0][0].clear()
+    assert records[-1][0] == [frame]
+
+
+@pytest.mark.parametrize(
+    "mode, state, marker",
+    [
+        ("enabled", "out_of_context_awaited", AWAIT_FRAME_IDENTIFIER),
+        ("strict", "out_of_context_awaited", AWAIT_FRAME_IDENTIFIER),
+        ("strict", "out_of_context_unknown", OUT_OF_CONTEXT_FRAME_IDENTIFIER),
+        ("enabled", "out_of_context_unknown", None),
+        ("disabled", "out_of_context_awaited", None),
+    ],
+)
+def test_reuses_frames_after_async_stack_selection(mode, state, marker):
+    profiler = Profiler(async_mode=mode)
+    frame = "run\x00file.py\x001"
+    with fake_time():
+        profiler.start()
+        profiler._sampler_saw_call_stack([frame], 0.1, None)
+        info = [frame.encode().decode()]
+        profiler._sampler_saw_call_stack(["other"], 0.2, AsyncState(state, info))
+        session = profiler.stop()
+
+    stack, duration = session.frame_records[1]
+    assert duration == 0.2
+    assert info == [frame]
+    if marker is None:
+        assert stack == ["other"]
+    else:
+        assert stack == [frame, marker]
+        assert stack[0] is session.frame_records[0][0][0]
+
+
+def test_frame_cache_near_capacity_and_after_turnover(monkeypatch):
+    monkeypatch.setattr("pyinstrument.profiler._MAX_FRAME_INFO_CACHE_ENTRIES", 3)
+    profiler = Profiler()
+    first = ["first", "second", "third"]
+    with fake_time():
+        profiler.start()
+        profiler._sampler_saw_call_stack(first, 0.1, None)
+        profiler._sampler_saw_call_stack([s.encode().decode() for s in reversed(first)], 0.2, None)
+        profiler._sampler_saw_call_stack(["a", "b", "c", "d"], 0.3, None)
+        profiler._sampler_saw_call_stack([first[0].encode().decode()], 0.4, None)
+        profiler._sampler_saw_call_stack(["new"], 0.5, None)
+        profiler._sampler_saw_call_stack(["new".encode().decode()], 0.6, None)
+        session = profiler.stop()
+
+    records = session.frame_records
+    assert all(a is b for a, b in zip(records[0][0], reversed(records[1][0])))
+    assert records[2] == (["a", "b", "c", "d"], 0.3)
+    assert records[3][0][0] is first[0]
+    assert records[4][0][0] is records[5][0][0]
+
+
+def test_oversized_first_stack_does_not_fill_cache(monkeypatch):
+    monkeypatch.setattr("pyinstrument.profiler._MAX_FRAME_INFO_CACHE_ENTRIES", 2)
+    profiler = Profiler()
+    frame = "run\x00file.py\x001"
+    with fake_time():
+        profiler.start()
+        profiler._sampler_saw_call_stack(["a", "b", "c"], 0.1, None)
+        assert profiler._active_session is not None
+        assert profiler._active_session._frame_info_cache is None
+        profiler._sampler_saw_call_stack([frame], 0.2, None)
+        profiler._sampler_saw_call_stack([frame.encode().decode()], 0.3, None)
+        session = profiler.stop()
+
+    assert session.frame_records[0] == (["a", "b", "c"], 0.1)
+    assert session.frame_records[1][0][0] is session.frame_records[2][0][0]
+
+
+def test_frame_cache_is_local_to_a_recording():
+    profiler = Profiler()
+    frame = "run\x00file.py\x001"
+    with fake_time():
+        profiler.start()
+        profiler._sampler_saw_call_stack([frame], 0.1, None)
+        profiler._sampler_saw_call_stack([frame.encode().decode()], 0.2, None)
+        assert profiler._active_session is not None
+        assert profiler._active_session._frame_info_cache is None
+        profiler._sampler_saw_call_stack([frame.encode().decode(), "leaf"], 0.25, None)
+        profiler.stop()
+        profiler.start()
+        profiler._sampler_saw_call_stack([frame.encode().decode()], 0.3, None)
+        session = profiler.stop()
+
+    records = session.frame_records
+    assert records[0][0][0] is records[1][0][0]
+    assert records[0][0] is not records[1][0]
+    assert records[0][0][0] is records[2][0][0]
+    assert records[0][0][0] is not records[3][0][0]
 
 
 def test_session_root_frame_with_no_start_call_stack():
